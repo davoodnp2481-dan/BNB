@@ -1,0 +1,30 @@
+name: Read-only BNB Scan
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "*/30 * * * *"
+permissions:
+  contents: read
+concurrency:
+  group: bnb-readonly-scan
+  cancel-in-progress: false
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22, cache: npm}
+      - run: npm install
+      - run: npm run build
+      - run: npm run scan
+        env:
+          BNB_RPC_URL: ${{ secrets.BNB_RPC_URL }}
+          DATABASE_PATH: ./data/lab.sqlite
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bnb-lab-scan-${{ github.run_number }}
+          path: data/
+          if-no-files-found: ignore
+          retention-days: 14

@@ -1,0 +1,2 @@
+import{describe,it,expect}from"vitest";import{calculateProfit}from"../src/simulator/profit.js";
+describe("profit simulator",()=>{it("subtracts all costs",()=>{const r=calculateProfit({collateralValueUsd:1050,debtToRepayUsd:1000,flashLoanFeeUsd:3,swapCostUsd:5,gasCostUsd:2,slippageUsd:0});expect(r.netProfitUsd).toBe(40);expect(r.profitable).toBe(true)});it("rejects negative values",()=>expect(()=>calculateProfit({collateralValueUsd:-1,debtToRepayUsd:1,flashLoanFeeUsd:0,swapCostUsd:0,gasCostUsd:0,slippageUsd:0})).toThrow())});

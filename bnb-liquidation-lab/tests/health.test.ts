@@ -1,0 +1,1 @@
+import{it,expect}from"vitest";import{indicativeCollateralRatio}from"../src/analyzer/health.js";it("calculates indicative ratio",()=>expect(indicativeCollateralRatio(150,100)).toBe(1.5));it("handles zero debt",()=>expect(indicativeCollateralRatio(150,0)).toBeNull());
