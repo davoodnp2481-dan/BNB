@@ -1,0 +1,24 @@
+{
+  "_note": "Only addresses that are confirmed by at least two independent sources, AND are re-checked on-chain by `npm run verify:addresses`, are used by the code. Everything else is discovered on-chain from the Comptroller (markets, oracle, parameters) so that no address is ever guessed.",
+  "network": "BNB Smart Chain (56)",
+  "usedByCode": {
+    "Comptroller (Unitroller proxy, Core Pool)": "0xfD36E2c2a6789Db23113685031d7F16329158384",
+    "vBNB": "0xA07c5b74C9B40447a954e1466938b865b6BBea36"
+  },
+  "discoveredOnChain": [
+    "vToken list: Comptroller.getAllMarkets()",
+    "Price oracle: Comptroller.oracle()",
+    "Close factor: Comptroller.closeFactorMantissa()",
+    "Collateral factors: Comptroller.markets(vToken)",
+    "Seize amounts / incentive: Comptroller.liquidateCalculateSeizeTokens(...)"
+  ],
+  "notVerifiedNotUsed": {
+    "VenusLens": "Docs sources disagree between versions (e.g. 0xf15A9c5a... vs 0xe797804c...). Not used. Verify at https://docs.venus.io/deployed-contracts before ever adding it.",
+    "PoolLens": "Belongs to Isolated Pools (out of scope for v1)."
+  },
+  "sources": [
+    "https://docs.venus.io/deployed-contracts/markets (official docs)",
+    "https://github.com/VenusProtocol/venus-protocol (deployments / networks files)",
+    "https://docs.eco.com/sauce-sdk/reference/protocols/venus.md (cross-check of Comptroller and vBNB)"
+  ]
+}

@@ -1,0 +1,28 @@
+name: report
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: [scan]
+    types: [completed]
+  schedule:
+    - cron: '17 * * * *'
+concurrency:
+  group: bnb-lab-data
+  cancel-in-progress: false
+permissions:
+  contents: write
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - run: npm install --no-audit --no-fund
+      - run: scripts/restore-data.sh
+      - run: npm run report
+      - uses: actions/upload-artifact@v4
+        with: { name: dashboard, path: dashboard-out/, retention-days: 14 }
+      - name: Publish dashboard files to the data branch (docs/)
+        run: scripts/persist-data.sh dashboard-out:docs data/bnb-lab.sqlite:bnb-lab.sqlite

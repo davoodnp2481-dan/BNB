@@ -1,0 +1,35 @@
+name: scan
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '*/30 * * * *'
+concurrency:
+  group: bnb-lab-data
+  cancel-in-progress: false
+permissions:
+  contents: write
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - run: npm install --no-audit --no-fund
+      - name: Restore database (data branch)
+        run: scripts/restore-data.sh
+      - name: Scan (read-only)
+        id: scan
+        env:
+          BSC_RPC_URL: ${{ secrets.BSC_RPC_URL }}
+        run: |
+          start=$(date +%s)
+          npm run scan
+          echo "duration_sec=$(( $(date +%s) - start ))" >> "$GITHUB_STEP_SUMMARY"
+      - name: Persist database
+        if: always()
+        run: scripts/persist-data.sh data/bnb-lab.sqlite:bnb-lab.sqlite
+      - name: Report failure
+        if: failure()
+        run: echo "::error::scan failed - see logs; the database (with error logs) was still persisted"

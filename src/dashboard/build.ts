@@ -1,0 +1,24 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import type { Db } from '../database/db';
+
+/** Exports REAL database content to data.json (all USD values as 1e18 integer strings) next to the static page. */
+export function buildDashboard(db: Db, outDir: string): string {
+  const r = db.raw;
+  const data = {
+    generatedAt: Math.floor(Date.now() / 1000),
+    mode: 'read-only + simulation (no transactions are ever sent)',
+    engines: r.prepare('SELECT * FROM engine_status ORDER BY engine').all(),
+    latestSnapshot: r.prepare('SELECT * FROM historical_snapshots ORDER BY id DESC LIMIT 1').get() ?? null,
+    history: r.prepare('SELECT block,accounts_checked,liquidatable,candidates,total_debt_usd,total_collateral_usd,gross_profit_usd,est_cost_usd,net_profit_usd,created_at FROM historical_snapshots ORDER BY id DESC LIMIT 100').all(),
+    candidates: r.prepare("SELECT * FROM liquidation_candidates WHERE status='active' ORDER BY checked_at DESC LIMIT 1000").all(),
+    totals: r.prepare('SELECT COUNT(*) AS accounts, SUM(last_status=\'liquidatable\') AS liquidatable, SUM(last_status=\'watch\') AS watch, SUM(last_checked_at IS NOT NULL) AS checked FROM accounts').get(),
+    logs: r.prepare("SELECT ts,level,engine,message FROM system_logs WHERE level IN ('warn','error') ORDER BY id DESC LIMIT 50").all(),
+  };
+  fs.mkdirSync(outDir, { recursive: true });
+  fs.writeFileSync(path.join(outDir, 'data.json'), JSON.stringify(data));
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  fs.copyFileSync(path.join(here, 'index.html'), path.join(outDir, 'index.html'));
+  return outDir;
+}

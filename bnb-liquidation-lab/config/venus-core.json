@@ -1,1 +1,13 @@
-{"network":"BNB Smart Chain","chainId":56,"protocol":"Venus Protocol","pool":"Core","status":"UNVERIFIED_CONFIGURATION","note":"Do not add contract addresses until verified against current official Venus deployment documentation and on-chain code.","contracts":{}}
+{
+  "network": "BNB Smart Chain",
+  "chainId": 56,
+  "protocol": "Venus Protocol",
+  "pool": "Core",
+  "status": "UNVERIFIED_CONFIGURATION",
+  "source": "https://docs-v4.venus.io/deployed-contracts/markets",
+  "contracts": {
+    "comptroller": "0xfD36E2c2a6789Db23113685031d7F16329158384",
+    "comptrollerLens": "0x989DaAa33b9557EacB2AF9885d7f3cd28eD52749",
+    "venusLens": "0xe797804c5d4410777c70EF8769c4eB9C39BEF662"
+  }
+}

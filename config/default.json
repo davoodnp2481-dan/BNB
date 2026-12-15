@@ -1,0 +1,32 @@
+{
+  "chainId": 56,
+  "rpc": {
+    "envVar": "BSC_RPC_URL",
+    "defaultUrls": ["https://bsc-dataseed.bnbchain.org"],
+    "maxRequestsPerSecond": 8,
+    "retries": 4,
+    "timeoutMs": 15000
+  },
+  "venus": {
+    "comptroller": "0xfD36E2c2a6789Db23113685031d7F16329158384",
+    "bnbMarket": "0xA07c5b74C9B40447a954e1466938b865b6BBea36"
+  },
+  "scan": {
+    "lookbackBlocks": 50000,
+    "maxBlocksPerRun": 200000,
+    "logChunkSize": 2000,
+    "maxAccountsPerRun": 300,
+    "concurrency": 4,
+    "watchHealthFactor": "1.05"
+  },
+  "simulation": {
+    "assumedGasUnits": 1500000,
+    "assumedFlashLoanFeeBps": 9,
+    "assumedSwapFeeBps": 25,
+    "assumedSlippageBps": 30,
+    "minMarginBps": 20,
+    "maxPriceAgeSec": 120,
+    "flashLoanProviders": []
+  },
+  "database": { "path": "data/bnb-lab.sqlite" }
+}
