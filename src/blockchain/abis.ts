@@ -5,8 +5,8 @@ export const COMPTROLLER_ABI = [
   'function liquidationIncentiveMantissa() view returns (uint256)',
   'function getAccountLiquidity(address account) view returns (uint256 err, uint256 liquidity, uint256 shortfall)',
   'function getAssetsIn(address account) view returns (address[])',
-  // Only the first 3 return values are declared; newer Diamond Comptroller versions return more and ethers ignores the rest.
-  'function markets(address vToken) view returns (bool isListed, uint256 collateralFactorMantissa, bool isVenus)',
+  // Only the first 4 return values are declared; newer Diamond Comptroller versions return more and ethers ignores the rest.
+  'function markets(address vToken) view returns (bool isListed, uint256 collateralFactorMantissa, bool isVenus, uint256 liquidationThresholdMantissa)',
   'function liquidateCalculateSeizeTokens(address vTokenBorrowed, address vTokenCollateral, uint256 actualRepayAmount) view returns (uint256 err, uint256 seizeTokens)',
 ];
 export const VTOKEN_ABI = [

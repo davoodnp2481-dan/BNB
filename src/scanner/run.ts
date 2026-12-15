@@ -7,6 +7,7 @@ import { readPrices } from '../oracle/prices';
 import { calculateProfit } from '../simulator/profit';
 import { simulateFlashLoan, type FlashProvider } from '../simulator/flashloan';
 import { analyzeRisk } from '../risk/risk';
+import { verifyShortfall } from '../analyzer/verify';
 import type { MarketMeta } from '../types';
 import { collectBorrowers, LogsUnsupportedError, type BorrowerScanResult } from './borrowers';
 import { type Ctx, logError, logInfo, logWarn } from './context';
@@ -42,7 +43,7 @@ export async function runScan(ctx: Ctx): Promise<ScanSummary> {
   const markets = await loadMarkets(ctx, comptroller, head);
   if (markets.length === 0) { db.setEngine('venus', 'error', 'no markets discovered'); throw new Error('no Venus markets discovered (is the Comptroller address correct?)'); }
   const byVToken = new Map<string, MarketMeta>(markets.map((m) => [m.vToken.toLowerCase(), m]));
-  const cfMap = new Map<string, bigint>(markets.map((m) => [m.vToken.toLowerCase(), m.collateralFactor]));
+  const cfMap = new Map<string, bigint>(markets.map((m) => [m.vToken.toLowerCase(), m.liquidationThreshold]));
   const closeFactor = BigInt(await rpc.call(() => comptroller.closeFactorMantissa({ blockTag: head })));
   db.setEngine('venus', 'ok', `${markets.length} markets, closeFactor ${closeFactor}`);
   logInfo(ctx, 'venus', `${markets.length} listed markets`);
@@ -86,6 +87,8 @@ export async function runScan(ctx: Ctx): Promise<ScanSummary> {
       if (!onChainLiquidatable && !ev.liquidatable) return;
       liquidatable++;
       if (ev.incomplete) { db.insertSimulation(runId, account, 'skipped_incomplete', { reason: ev.incompleteReason }); return; }
+      const verification = verifyShortfall(ev.debtUsd, ev.weightedCollateralUsd, snap.onChain.shortfall);
+      if (verification.status === 'mismatch') logWarn(ctx, 'analyzer', `${account}: local shortfall ${formatUsd(verification.localShortfallUsd)} vs Comptroller ${formatUsd(verification.onChainShortfallUsd)} (diff ${verification.diffBps} bps)`);
 
       // choose largest debt and largest collateral position
       const debts = snap.positions.filter((p) => p.borrowBalance > 0n && p.price).sort((a, b) => (usdValue(b.borrowBalance, b.price!) > usdValue(a.borrowBalance, a.price!) ? 1 : -1));
@@ -121,7 +124,7 @@ export async function runScan(ctx: Ctx): Promise<ScanSummary> {
       const pv = validatePrice(priceRecs.get(debt.vToken.toLowerCase()), nowSec(), sim.maxPriceAgeSec);
       const pv2 = validatePrice(priceRecs.get(coll.vToken.toLowerCase()), nowSec(), sim.maxPriceAgeSec);
       const risk = analyzeRisk({
-        incomplete: ev.incomplete, priceOk: pv.ok && pv2.ok, priceReason: pv.reason ?? pv2.reason, onChainMismatch: mismatch,
+        incomplete: ev.incomplete, priceOk: pv.ok && pv2.ok, priceReason: pv.reason ?? pv2.reason, onChainMismatch: mismatch || verification.status === 'mismatch',
         repayCapped: repay < debt.borrowBalance, seizeCapped: capped.capped, profit, flash, minMarginBps: sim.minMarginBps, usedAssumptions: assumptions.length > 0,
       });
       candidates++; gross += profit.grossProfitUsd; if (profit.totalCostUsd !== null) cost += profit.totalCostUsd; if (profit.netProfitUsd !== null) net_ += profit.netProfitUsd;
@@ -132,7 +135,7 @@ export async function runScan(ctx: Ctx): Promise<ScanSummary> {
         gross_profit_usd: profit.grossProfitUsd.toString(), est_cost_usd: profit.totalCostUsd?.toString() ?? null, net_profit_usd: profit.netProfitUsd?.toString() ?? null,
         risk_level: risk.level, risk_reasons: JSON.stringify(risk.reasons), status: 'active', block: head, checked_at: nowSec(),
       });
-      db.insertSimulation(runId, account, profit.status, { profit, flash, risk, assumptions, liquidationIncentiveNote: 'seize amount from Comptroller.liquidateCalculateSeizeTokens' });
+      db.insertSimulation(runId, account, profit.status, { profit, flash, risk, assumptions, verification, liquidationIncentiveNote: 'seize amount from Comptroller.liquidateCalculateSeizeTokens' });
     } catch (e: any) {
       logError(ctx, 'scanner', `${account}: ${e?.shortMessage ?? e?.message ?? e}`);
     }

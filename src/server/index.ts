@@ -4,6 +4,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
+import { Contract, isAddress } from 'ethers';
+import { COMPTROLLER_ABI } from '../blockchain/abis';
 import { loadConfig } from '../config';
 import { createRpc } from '../blockchain/rpc';
 import { Db } from '../database/db';
@@ -37,10 +39,26 @@ async function tick(): Promise<void> {
   } finally { running = false; }
 }
 
+let lastVerify = 0;
 const server = http.createServer((req, res) => {
   const url = (req.url ?? '/').split('?')[0];
   try {
     if (url === '/healthz') { res.writeHead(200).end('ok'); return; }
+    if (url === '/verify') {
+      const account = new URL(req.url ?? '/', 'http://x').searchParams.get('account') ?? '';
+      if (!isAddress(account)) { res.writeHead(400).end('bad address'); return; }
+      if (Date.now() - lastVerify < 1500) { res.writeHead(429).end('slow down'); return; }
+      lastVerify = Date.now();
+      void (async () => {
+        try {
+          const c = new Contract(cfg.venus.comptroller, COMPTROLLER_ABI, rpc.provider);
+          const block = await rpc.call(() => rpc.provider.getBlockNumber());
+          const r = await rpc.call(() => c.getAccountLiquidity(account, { blockTag: block }));
+          res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify({ block, error: String(r[0]), liquidity: String(r[1]), shortfall: String(r[2]) }));
+        } catch (e: any) { res.writeHead(500).end(String(e?.shortMessage ?? 'error')); }
+      })();
+      return;
+    }
     if (url === '/data.json') {
       res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(collectDashboardData(db)));
       return;

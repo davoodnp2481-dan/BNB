@@ -1,6 +1,6 @@
 export interface MarketMeta {
   vToken: string; symbol: string; underlying: string | null; underlyingSymbol: string; decimals: number;
-  collateralFactor: bigint; protocolSeizeShare: bigint | null;
+  collateralFactor: bigint; liquidationThreshold: bigint; protocolSeizeShare: bigint | null;
 }
 export interface AssetPosition { vToken: string; vTokenBalance: bigint; borrowBalance: bigint; exchangeRate: bigint; price: bigint | null }
 export interface AccountEvaluation {
