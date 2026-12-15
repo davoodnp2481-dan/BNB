@@ -34,7 +34,7 @@ export async function runScan(ctx: Ctx): Promise<ScanSummary> {
   // ---- blockchain engine
   const net: Network = await rpc.call(() => rpc.provider.getNetwork());
   if (Number(net.chainId) !== cfg.chainId) throw new Error(`wrong chain id ${net.chainId}`);
-  const head = await rpc.call(() => rpc.provider.getBlockNumber());
+  let head = await rpc.call(() => rpc.provider.getBlockNumber());
   db.setEngine('blockchain', 'ok', `connected, chain ${cfg.chainId}, block ${head}`);
   logInfo(ctx, 'blockchain', `connected, head block ${head}`);
   const comptroller = new Contract(cfg.venus.comptroller, COMPTROLLER_ABI, rpc.provider);
@@ -44,6 +44,14 @@ export async function runScan(ctx: Ctx): Promise<ScanSummary> {
   if (markets.length === 0) { db.setEngine('venus', 'error', 'no markets discovered'); throw new Error('no Venus markets discovered (is the Comptroller address correct?)'); }
   const byVToken = new Map<string, MarketMeta>(markets.map((m) => [m.vToken.toLowerCase(), m]));
   const cfMap = new Map<string, bigint>(markets.map((m) => [m.vToken.toLowerCase(), m.liquidationThreshold]));
+  // ---- account scanner
+  let found: BorrowerScanResult = { found: 0, scannedTo: head, backfillPct: null }; let discoveryError: string | null = null;
+  try { found = await collectBorrowers(ctx, markets.map((m) => m.vToken), head); }
+  catch (e: any) { discoveryError = String(e?.message ?? e); logError(ctx, 'scanner', discoveryError); }
+  const toCheck = db.accountsToCheck(cfg.scan.maxAccountsPerRun);
+  db.setEngine('scanner', discoveryError ? 'error' : 'ok', discoveryError ?? `${toCheck.length} accounts queued; history backfill ${found.backfillPct === null ? 'disabled' : found.backfillPct + '%'}`);
+  // state reads below use a FRESH block: the log scan/backfill can take a while, so prices must not look stale and old state may be pruned
+  head = await rpc.call(() => rpc.provider.getBlockNumber());
   const closeFactor = BigInt(await rpc.call(() => comptroller.closeFactorMantissa({ blockTag: head })));
   db.setEngine('venus', 'ok', `${markets.length} markets, closeFactor ${closeFactor}`);
   logInfo(ctx, 'venus', `${markets.length} listed markets`);
@@ -58,12 +66,6 @@ export async function runScan(ctx: Ctx): Promise<ScanSummary> {
   const fee = await rpc.call(() => rpc.provider.getFeeData());
   const gasPriceWei: bigint | null = fee.gasPrice ?? null;
 
-  // ---- account scanner
-  let found: BorrowerScanResult = { found: 0, scannedTo: head, backfillPct: null }; let discoveryError: string | null = null;
-  try { found = await collectBorrowers(ctx, markets.map((m) => m.vToken), head); }
-  catch (e: any) { discoveryError = String(e?.message ?? e); logError(ctx, 'scanner', discoveryError); }
-  const toCheck = db.accountsToCheck(cfg.scan.maxAccountsPerRun);
-  db.setEngine('scanner', discoveryError ? 'error' : 'ok', discoveryError ?? `${toCheck.length} accounts queued; history backfill ${found.backfillPct === null ? 'disabled' : found.backfillPct + '%'}`);
   const flashProviders = await loadFlashProviders(ctx, head);
   const sim = cfg.simulation;
 
