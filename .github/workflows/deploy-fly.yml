@@ -1,0 +1,35 @@
+name: deploy-fly
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['Dockerfile', 'fly.toml', 'src/**', 'config/**', 'package.json']
+concurrency:
+  group: deploy-fly
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+      BSC_RPC_URL: ${{ secrets.BSC_RPC_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: superfly/flyctl-actions/setup-flyctl@master
+      - name: Check secrets
+        run: |
+          [ -n "$FLY_API_TOKEN" ] || { echo "::error::Secret FLY_API_TOKEN is missing"; exit 1; }
+          [ -n "$BSC_RPC_URL" ] || { echo "::error::Secret BSC_RPC_URL is missing"; exit 1; }
+      - name: Create app and volume (first run only)
+        run: |
+          APP=$(grep '^app' fly.toml | cut -d'"' -f2)
+          echo "APP=$APP" >> "$GITHUB_ENV"
+          flyctl apps list | grep -q "^$APP " || flyctl apps create "$APP"
+          flyctl volumes list -a "$APP" | grep -q bnb_data || flyctl volumes create bnb_data --region fra --size 1 -a "$APP" -y
+      - name: Set RPC secret on Fly (never stored in the repo)
+        run: flyctl secrets set BSC_RPC_URL="$BSC_RPC_URL" -a "$APP" --stage
+      - name: Deploy
+        run: flyctl deploy --remote-only --ha=false -a "$APP"
+      - name: Show URL
+        run: echo "Dashboard https://$APP.fly.dev" | tee -a "$GITHUB_STEP_SUMMARY"

@@ -49,7 +49,7 @@ export function validateConfig(raw: any): AppConfig {
     venus: { comptroller: addr(raw.venus?.comptroller, 'venus.comptroller'), bnbMarket: addr(raw.venus?.bnbMarket, 'venus.bnbMarket') },
     scan: {
       lookbackBlocks: posInt(raw.scan.lookbackBlocks, 'scan.lookbackBlocks'), maxBlocksPerRun: posInt(raw.scan.maxBlocksPerRun, 'scan.maxBlocksPerRun'),
-      logChunkSize: Math.max(100, posInt(raw.scan.logChunkSize, 'scan.logChunkSize')), maxAccountsPerRun: posInt(raw.scan.maxAccountsPerRun, 'scan.maxAccountsPerRun'),
+      logChunkSize: Math.max(100, posInt(raw.scan.logChunkSize, 'scan.logChunkSize')), maxAccountsPerRun: posInt(Number(process.env.MAX_ACCOUNTS_PER_RUN ?? raw.scan.maxAccountsPerRun), 'scan.maxAccountsPerRun'),
       concurrency: Math.max(1, posInt(raw.scan.concurrency, 'scan.concurrency')), watchHealthFactor: parseDecimalToMantissa(String(raw.scan.watchHealthFactor)),
     },
     simulation: {

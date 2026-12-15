@@ -4,9 +4,9 @@ import { fileURLToPath } from 'node:url';
 import type { Db } from '../database/db';
 
 /** Exports REAL database content to data.json (all USD values as 1e18 integer strings) next to the static page. */
-export function buildDashboard(db: Db, outDir: string): string {
+export function collectDashboardData(db: Db) {
   const r = db.raw;
-  const data = {
+  return {
     generatedAt: Math.floor(Date.now() / 1000),
     mode: 'read-only + simulation (no transactions are ever sent)',
     engines: r.prepare('SELECT * FROM engine_status ORDER BY engine').all(),
@@ -16,6 +16,10 @@ export function buildDashboard(db: Db, outDir: string): string {
     totals: r.prepare('SELECT COUNT(*) AS accounts, SUM(last_status=\'liquidatable\') AS liquidatable, SUM(last_status=\'watch\') AS watch, SUM(last_checked_at IS NOT NULL) AS checked FROM accounts').get(),
     logs: r.prepare("SELECT ts,level,engine,message FROM system_logs WHERE level IN ('warn','error') ORDER BY id DESC LIMIT 50").all(),
   };
+}
+
+export function buildDashboard(db: Db, outDir: string): string {
+  const data = collectDashboardData(db);
   fs.mkdirSync(outDir, { recursive: true });
   fs.writeFileSync(path.join(outDir, 'data.json'), JSON.stringify(data));
   const here = path.dirname(fileURLToPath(import.meta.url));

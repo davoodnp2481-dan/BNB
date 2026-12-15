@@ -4,7 +4,17 @@ import type { MarketMeta } from '../types';
 import { type Ctx, logWarn } from './context';
 
 /** Discovers Core Pool markets on-chain from the official Comptroller. No market address is hard-coded. */
+let cache: { at: number; markets: MarketMeta[] } | null = null;
+const CACHE_TTL_SEC = 3600; // collateral factors change only by governance; refresh hourly in long-running mode
+
 export async function loadMarkets(ctx: Ctx, comptroller: Contract, block: number): Promise<MarketMeta[]> {
+  if (cache && Date.now() / 1000 - cache.at < CACHE_TTL_SEC) return cache.markets;
+  const markets = await loadMarketsUncached(ctx, comptroller, block);
+  if (markets.length > 0) cache = { at: Date.now() / 1000, markets };
+  return markets;
+}
+
+async function loadMarketsUncached(ctx: Ctx, comptroller: Contract, block: number): Promise<MarketMeta[]> {
   const { rpc, cfg } = ctx;
   const all: string[] = Array.from(await rpc.call(() => comptroller.getAllMarkets({ blockTag: block })) as string[]).map((a) => getAddress(a));
   const out: MarketMeta[] = [];

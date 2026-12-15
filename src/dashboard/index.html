@@ -41,7 +41,7 @@ function renderTable(){const q=$('#q').value.toLowerCase(),rk=$('#risk').value;
  $('#tbl thead').innerHTML='<tr>'+COLS.map(c=>`<th data-k="${c[0]}">${c[1]}</th>`).join('')+'</tr>';
  $('#tbl tbody').innerHTML=rows.length?rows.map(r=>'<tr>'+COLS.map(c=>`<td>${cell(c[0],r[c[0]],r)}</td>`).join('')+'</tr>').join(''):`<tr><td colspan="${COLS.length}">هیچ فرصتی در آخرین اسکن شناسایی نشده است.</td></tr>`;
  document.querySelectorAll('#tbl th').forEach(th=>th.onclick=()=>{const k=th.dataset.k;asc=sortKey===k?!asc:false;sortKey=k;renderTable()})}
-fetch('data.json',{cache:'no-store'}).then(r=>r.json()).then(d=>{D=d;
+function load(){fetch('data.json',{cache:'no-store'}).then(r=>r.json()).then(d=>{D=d;
  $('#banner').textContent='حالت: '+d.mode+' — آخرین به‌روزرسانی گزارش: '+dt(d.generatedAt)+'. سود نمایش‌داده‌شده «شبیه‌سازی» با فرض‌های اعلام‌شده است و هیچ تضمینی ندارد.';
  const s=d.latestSnapshot,t=d.totals||{};const e=d.engines.find(x=>x.engine==='blockchain'),v=d.engines.find(x=>x.engine==='venus');
  const cards=[['اتصال BNB Chain',e?e.status:'نامشخص'],['اتصال Venus',v?v.status:'نامشخص'],['حساب‌های شناسایی‌شده',t.accounts??0],['حساب‌های بررسی‌شده',t.checked??0],['واجد تصفیه',s?s.liquidatable:'—'],['فرصت‌های بالقوه',s?s.candidates:'—'],['مجموع بدهی',s?usd(s.total_debt_usd):'—'],['مجموع وثیقه',s?usd(s.total_collateral_usd):'—'],['سود ناخالص تخمینی',s?usd(s.gross_profit_usd):'—'],['هزینه‌های تخمینی',s?usd(s.est_cost_usd):'—'],['سود خالص شبیه‌سازی',s?usd(s.net_profit_usd):'—'],['بلاک آخرین اسکن',s?s.block:'—']];
@@ -52,5 +52,6 @@ fetch('data.json',{cache:'no-store'}).then(r=>r.json()).then(d=>{D=d;
  $('#hist tbody').innerHTML=d.history.map(h=>`<tr><td>${dt(h.created_at)}</td><td>${h.block}</td><td>${h.accounts_checked}</td><td>${h.liquidatable}</td><td>${h.candidates}</td><td>${usd(h.net_profit_usd)}</td></tr>`).join('');
  $('#logs thead').innerHTML='<tr><th>زمان</th><th>سطح</th><th>موتور</th><th>پیام</th></tr>';
  $('#logs tbody').innerHTML=d.logs.map(l=>`<tr><td>${dt(l.ts)}</td><td>${esc(l.level)}</td><td>${esc(l.engine)}</td><td>${esc(l.message)}</td></tr>`).join('');
-}).catch(()=>{$('#banner').textContent='data.json یافت نشد: ابتدا scan و report را اجرا کنید.'});
+}).catch(()=>{$('#banner').textContent='data.json در دسترس نیست (سرور یا گزارش هنوز آماده نیست).'});}
+load();setInterval(load,15000);
 </script></body></html>
