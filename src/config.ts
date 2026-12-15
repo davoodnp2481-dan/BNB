@@ -10,7 +10,7 @@ export interface AppConfig {
   scan: { lookbackBlocks: number; maxBlocksPerRun: number; logChunkSize: number; maxAccountsPerRun: number; concurrency: number; watchHealthFactor: bigint };
   simulation: {
     assumedGasUnits: bigint; assumedFlashLoanFeeBps: bigint; assumedSwapFeeBps: bigint; assumedSlippageBps: bigint;
-    minMarginBps: bigint; maxPriceAgeSec: number; flashLoanProviders: FlashProviderCfg[];
+    minMarginBps: bigint; dustDebtUsd: bigint; minListNetProfitUsd: bigint; maxPriceAgeSec: number; flashLoanProviders: FlashProviderCfg[];
   };
   database: { path: string };
 }
@@ -58,6 +58,8 @@ export function validateConfig(raw: any): AppConfig {
       assumedSwapFeeBps: BigInt(posInt(raw.simulation.assumedSwapFeeBps, 'simulation.assumedSwapFeeBps')),
       assumedSlippageBps: BigInt(posInt(raw.simulation.assumedSlippageBps, 'simulation.assumedSlippageBps')),
       minMarginBps: BigInt(posInt(raw.simulation.minMarginBps, 'simulation.minMarginBps')),
+      dustDebtUsd: parseDecimalToMantissa(String(raw.simulation.dustDebtUsd ?? '1.00')),
+      minListNetProfitUsd: parseDecimalToMantissa(String(raw.simulation.minListNetProfitUsd ?? '1.00')),
       maxPriceAgeSec: posInt(raw.simulation.maxPriceAgeSec, 'simulation.maxPriceAgeSec'), flashLoanProviders: providers,
     },
     database: { path: String(process.env.DB_PATH ?? raw.database?.path ?? 'data/bnb-lab.sqlite') },

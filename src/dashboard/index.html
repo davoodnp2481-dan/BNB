@@ -31,7 +31,8 @@ ul{margin:4px 0;padding-inline-start:18px;font-size:.8rem}.degraded{background:v
 <div class="grid" id="cards"></div>
 <h2>وضعیت موتورها</h2><div class="grid" id="engines"></div>
 <h2>فرصت‌های شناسایی‌شده</h2>
-<div class="tools"><input id="q" placeholder="جست‌وجو (آدرس/دارایی)"><select id="risk"><option value="">همه سطوح ریسک</option><option>low</option><option>medium</option><option>high</option><option>critical</option></select></div>
+<div class="tools"><input id="q" placeholder="جست‌وجو (آدرس/دارایی)"><select id="risk"><option value="">همه سطوح ریسک</option><option>low</option><option>medium</option><option>high</option><option>critical</option></select><label style="font-size:.8rem;align-self:center"><input type="checkbox" id="all"> نمایش همه (شامل غبار و سود کم/منفی)</label></div>
+<div id="hid" class="banner" style="margin:6px 0;font-size:.78rem"></div>
 <div class="wrap"><table id="tbl"><thead></thead><tbody></tbody></table></div>
 <div id="modal"><div class="box" id="mbox"></div></div>
 <h2>تاریخچه شبیه‌سازی</h2><div class="wrap"><table id="hist"><thead></thead><tbody></tbody></table></div>
@@ -78,9 +79,13 @@ const COLS=[['account','حساب'],['collateral_symbol','وثیقه'],['debt_sym
 function cell(k,v,row){switch(k){case 'account':return `<span title="${esc(v)}">${esc(v.slice(0,6)+'…'+v.slice(-4))}</span>`;case 'collateral_usd':case 'debt_usd':case 'repay_usd':case 'gross_profit_usd':case 'est_cost_usd':case 'net_profit_usd':return usd(v);case 'health_factor':return hf(v);case 'risk_level':return `<span class="${esc(v)}" title="${esc((JSON.parse(row.risk_reasons||'[]')).join(' | '))}">${esc(v)}</span>`;case 'verify':{const x=row.sim&&row.sim.verification;return x?(x.status==='match'?'✓ تطابق':'✗ اختلاف'):'⏳ در انتظار اسکن'}case 'checked_at':return dt(v);default:return esc(v)}}
 function cmp(a,b){const x=a[sortKey],y=b[sortKey];if(x==null&&y==null)return 0;if(x==null)return 1;if(y==null)return -1;let r;try{r=BigInt(x)<BigInt(y)?-1:BigInt(x)>BigInt(y)?1:0}catch{r=String(x).localeCompare(String(y))}return asc?r:-r}
 function renderTable(){const q=$('#q').value.toLowerCase(),rk=$('#risk').value;
- const rows=D.candidates.filter(r=>(!rk||r.risk_level===rk)&&(!q||(r.account+r.collateral_symbol+r.debt_symbol).toLowerCase().includes(q))).sort(cmp);
+ const st=D.settings||{};const dustL=BigInt(st.dustDebtUsd||'0'),minP=BigInt(st.minNetProfitUsd||'0');
+ const vis=r=>{if($('#all').checked)return true;if(BigInt(r.debt_usd||'0')<dustL)return false;if(r.net_profit_usd!=null&&BigInt(r.net_profit_usd)<minP)return false;return true};
+ const base=D.candidates.filter(r=>(!rk||r.risk_level===rk)&&(!q||(r.account+r.collateral_symbol+r.debt_symbol).toLowerCase().includes(q)));
+ const rows=base.filter(vis).sort(cmp);
+ $('#hid').textContent=(base.length-rows.length)>0?((base.length-rows.length)+' مورد مخفی شد (غبار یا سود خالص کمتر از آستانه). برای دیدن همه تیک بالا را بزنید.'):'';
  $('#tbl thead').innerHTML='<tr>'+COLS.map(c=>`<th data-k="${c[0]}">${c[1]}</th>`).join('')+'</tr>';
- window._rows=rows;$('#tbl tbody').innerHTML=rows.length?rows.map((r,i)=>`<tr data-i="${i}">`+COLS.map(c=>`<td>${cell(c[0],r[c[0]],r)}</td>`).join('')+'</tr>').join(''):`<tr><td colspan="${COLS.length}">هیچ فرصتی در آخرین اسکن شناسایی نشده است.</td></tr>`;
+ window._rows=rows;$('#tbl tbody').innerHTML=rows.length?rows.map((r,i)=>`<tr data-i="${i}">`+COLS.map(c=>`<td>${cell(c[0],r[c[0]],r)}</td>`).join('')+'</tr>').join(''):`<tr><td colspan="${COLS.length}">هیچ فرصت قابل‌توجهی در آخرین اسکن نیست.</td></tr>`;
  document.querySelectorAll('#tbl tbody tr[data-i]').forEach(tr=>tr.onclick=()=>openDetail(window._rows[tr.dataset.i]));
  document.querySelectorAll('#tbl th').forEach(th=>th.onclick=()=>{const k=th.dataset.k;asc=sortKey===k?!asc:false;sortKey=k;renderTable()})}
 function load(){fetch('data.json',{cache:'no-store'}).then(r=>r.json()).then(d=>{D=d;
@@ -89,7 +94,7 @@ function load(){fetch('data.json',{cache:'no-store'}).then(r=>r.json()).then(d=>
  const cards=[['اتصال BNB Chain',e?e.status:'نامشخص'],['اتصال Venus',v?v.status:'نامشخص'],['حساب‌های شناسایی‌شده',t.accounts??0],['حساب‌های بررسی‌شده',t.checked??0],['واجد تصفیه',s?s.liquidatable:'—'],['فرصت‌های بالقوه',s?s.candidates:'—'],['مجموع بدهی',s?usd(s.total_debt_usd):'—'],['مجموع وثیقه',s?usd(s.total_collateral_usd):'—'],['سود ناخالص تخمینی',s?usd(s.gross_profit_usd):'—'],['هزینه‌های تخمینی',s?usd(s.est_cost_usd):'—'],['سود خالص شبیه‌سازی',s?usd(s.net_profit_usd):'—'],['بلاک آخرین اسکن',s?s.block:'—'],['تأیید خودکار با Comptroller',(d.candidates.filter(c=>c.sim&&c.sim.verification&&c.sim.verification.status==='match').length)+' / '+d.candidates.length]];
  $('#cards').innerHTML=cards.map(c=>`<div class="card"><b>${esc(c[1])}</b><span>${c[0]}</span></div>`).join('');
  $('#engines').innerHTML=d.engines.map(x=>`<div class="card"><b><i class="dot ${esc(x.status)}"></i>${esc(x.engine)}</b><span>${esc(x.detail)}</span></div>`).join('')||'<div class="card"><span>هنوز اسکنی اجرا نشده است.</span></div>';
- $('#q').oninput=renderTable;$('#risk').onchange=renderTable;renderTable();
+ $('#q').oninput=renderTable;$('#all').onchange=renderTable;$('#risk').onchange=renderTable;renderTable();
  $('#hist thead').innerHTML='<tr><th>زمان</th><th>بلاک</th><th>بررسی‌شده</th><th>واجد تصفیه</th><th>فرصت</th><th>سود خالص</th></tr>';
  $('#hist tbody').innerHTML=d.history.map(h=>`<tr><td>${dt(h.created_at)}</td><td>${h.block}</td><td>${h.accounts_checked}</td><td>${h.liquidatable}</td><td>${h.candidates}</td><td>${usd(h.net_profit_usd)}</td></tr>`).join('');
  $('#logs thead').innerHTML='<tr><th>زمان</th><th>سطح</th><th>موتور</th><th>پیام</th></tr>';

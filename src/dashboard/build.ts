@@ -21,6 +21,7 @@ export function collectDashboardData(db: Db) {
     engines: r.prepare('SELECT * FROM engine_status ORDER BY engine').all(),
     latestSnapshot: r.prepare('SELECT * FROM historical_snapshots ORDER BY id DESC LIMIT 1').get() ?? null,
     history: r.prepare('SELECT block,accounts_checked,liquidatable,candidates,total_debt_usd,total_collateral_usd,gross_profit_usd,est_cost_usd,net_profit_usd,created_at FROM historical_snapshots ORDER BY id DESC LIMIT 100').all(),
+    settings: { dustDebtUsd: db.getMeta('dust_debt_usd') ?? '0', minNetProfitUsd: db.getMeta('min_list_profit_usd') ?? '0' },
     candidates,
     markets: r.prepare('SELECT vtoken, symbol, underlying, underlying_symbol FROM markets').all(),
     totals: r.prepare('SELECT COUNT(*) AS accounts, SUM(last_status=\'liquidatable\') AS liquidatable, SUM(last_status=\'watch\') AS watch, SUM(last_checked_at IS NOT NULL) AS checked FROM accounts').get(),

@@ -5,7 +5,7 @@ import type { FlashLoanSim } from '../simulator/flashloan';
 export interface RiskInput {
   incomplete: boolean; priceOk: boolean; priceReason?: string;
   onChainMismatch: boolean; repayCapped: boolean; seizeCapped: boolean;
-  profit: ProfitResult; flash: FlashLoanSim; minMarginBps: bigint; usedAssumptions: boolean;
+  profit: ProfitResult; flash: FlashLoanSim; minMarginBps: bigint; usedAssumptions: boolean; dust?: boolean;
 }
 export interface RiskResult { level: RiskLevel; score: number; reasons: string[] }
 
@@ -14,7 +14,8 @@ export function analyzeRisk(r: RiskInput): RiskResult {
   const add = (w: number, t: string) => { score += w; reasons.push(t); };
   if (r.incomplete) add(100, 'Incomplete position data: result is not reliable');
   if (!r.priceOk) add(100, `Invalid or stale oracle price: ${r.priceReason ?? 'unknown'}`);
-  if (r.onChainMismatch) add(40, 'Local calculation disagrees with Comptroller.getAccountLiquidity (possible parameter/version difference)');
+  if (r.dust) add(0, 'Dust position: debt is below the configured dust limit, not worth executing');
+  if (r.onChainMismatch && !r.dust) add(40, 'Local calculation disagrees with Comptroller.getAccountLiquidity (possible parameter/version difference)');
   if (r.profit.status === 'unknown') add(40, `Net profit unknown, missing inputs: ${r.profit.missing.join(', ')}`);
   else {
     const net = r.profit.netProfitUsd!;

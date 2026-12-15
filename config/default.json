@@ -25,6 +25,8 @@
     "assumedSwapFeeBps": 25,
     "assumedSlippageBps": 30,
     "minMarginBps": 20,
+    "dustDebtUsd": "1.00",
+    "minListNetProfitUsd": "1.00",
     "maxPriceAgeSec": 120,
     "flashLoanProviders": []
   },

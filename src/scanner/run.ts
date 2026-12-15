@@ -68,6 +68,7 @@ export async function runScan(ctx: Ctx): Promise<ScanSummary> {
 
   const flashProviders = await loadFlashProviders(ctx, head);
   const sim = cfg.simulation;
+  db.setMeta('dust_debt_usd', sim.dustDebtUsd.toString()); db.setMeta('min_list_profit_usd', sim.minListNetProfitUsd.toString());
 
   let checked = 0, liquidatable = 0, candidates = 0;
   let totalDebt = 0n, totalColl = 0n, gross = 0n, cost = 0n, net_ = 0n;
@@ -90,7 +91,8 @@ export async function runScan(ctx: Ctx): Promise<ScanSummary> {
       liquidatable++;
       if (ev.incomplete) { db.insertSimulation(runId, account, 'skipped_incomplete', { reason: ev.incompleteReason }); return; }
       const verification = verifyShortfall(ev.debtUsd, ev.weightedCollateralUsd, snap.onChain.shortfall);
-      if (verification.status === 'mismatch') logWarn(ctx, 'analyzer', `${account}: local shortfall ${formatUsd(verification.localShortfallUsd)} vs Comptroller ${formatUsd(verification.onChainShortfallUsd)} (diff ${verification.diffBps} bps)`);
+      const dust = ev.debtUsd < cfg.simulation.dustDebtUsd;
+      if (verification.status === 'mismatch' && !dust) logWarn(ctx, 'analyzer', `${account}: local shortfall ${formatUsd(verification.localShortfallUsd)} vs Comptroller ${formatUsd(verification.onChainShortfallUsd)} (diff ${verification.diffBps} bps)`);
 
       // choose largest debt and largest collateral position
       const debts = snap.positions.filter((p) => p.borrowBalance > 0n && p.price).sort((a, b) => (usdValue(b.borrowBalance, b.price!) > usdValue(a.borrowBalance, a.price!) ? 1 : -1));
@@ -127,7 +129,7 @@ export async function runScan(ctx: Ctx): Promise<ScanSummary> {
       const pv2 = validatePrice(priceRecs.get(coll.vToken.toLowerCase()), nowSec(), sim.maxPriceAgeSec);
       const risk = analyzeRisk({
         incomplete: ev.incomplete, priceOk: pv.ok && pv2.ok, priceReason: pv.reason ?? pv2.reason, onChainMismatch: mismatch || verification.status === 'mismatch',
-        repayCapped: repay < debt.borrowBalance, seizeCapped: capped.capped, profit, flash, minMarginBps: sim.minMarginBps, usedAssumptions: assumptions.length > 0,
+        repayCapped: repay < debt.borrowBalance, seizeCapped: capped.capped, profit, flash, minMarginBps: sim.minMarginBps, usedAssumptions: assumptions.length > 0, dust,
       });
       candidates++; gross += profit.grossProfitUsd; if (profit.totalCostUsd !== null) cost += profit.totalCostUsd; if (profit.netProfitUsd !== null) net_ += profit.netProfitUsd;
       db.upsertCandidate({
