@@ -8,7 +8,7 @@ import { calculateProfit } from '../simulator/profit';
 import { simulateFlashLoan, type FlashProvider } from '../simulator/flashloan';
 import { analyzeRisk } from '../risk/risk';
 import type { MarketMeta } from '../types';
-import { collectBorrowers } from './borrowers';
+import { collectBorrowers, LogsUnsupportedError } from './borrowers';
 import { type Ctx, logError, logInfo, logWarn } from './context';
 import { loadMarkets } from './markets';
 import { fetchAccount } from './positions';
@@ -58,9 +58,11 @@ export async function runScan(ctx: Ctx): Promise<ScanSummary> {
   const gasPriceWei: bigint | null = fee.gasPrice ?? null;
 
   // ---- account scanner
-  const found = await collectBorrowers(ctx, markets.map((m) => m.vToken), head);
+  let found = { found: 0, scannedTo: head }; let discoveryError: string | null = null;
+  try { found = await collectBorrowers(ctx, markets.map((m) => m.vToken), head); }
+  catch (e: any) { discoveryError = String(e?.message ?? e); logError(ctx, 'scanner', discoveryError); }
   const toCheck = db.accountsToCheck(cfg.scan.maxAccountsPerRun);
-  db.setEngine('scanner', 'ok', `${toCheck.length} accounts queued, ${found.found} new addresses`);
+  db.setEngine('scanner', discoveryError ? 'error' : 'ok', discoveryError ?? `${toCheck.length} accounts queued, ${found.found} new addresses`);
   const flashProviders = await loadFlashProviders(ctx, head);
   const sim = cfg.simulation;
 
@@ -142,5 +144,6 @@ export async function runScan(ctx: Ctx): Promise<ScanSummary> {
   db.setEngine('risk', 'ok', `${candidates} candidates rated`);
   db.insertSnapshot({ runId, block: head, accountsChecked: checked, liquidatable, candidates, totalDebtUsd: totalDebt, totalCollateralUsd: totalColl, gross, cost, net: net_, durationMs: Date.now() - t0 });
   logInfo(ctx, 'scanner', `done: checked ${checked}, liquidatable ${liquidatable}, candidates ${candidates}, debt $${formatUsd(totalDebt)}, simulated net $${formatUsd(net_)}`);
+  if (discoveryError && toCheck.length === 0) throw new LogsUnsupportedError(discoveryError);
   return { block: head, accountsChecked: checked, liquidatable, candidates, netProfitUsd: net_ };
 }
