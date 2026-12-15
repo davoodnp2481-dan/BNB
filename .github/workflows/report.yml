@@ -23,6 +23,7 @@ jobs:
       - run: scripts/restore-data.sh
       - run: npm run report
       - uses: actions/upload-artifact@v4
-        with: { name: dashboard, path: dashboard-out/, retention-days: 14 }
+        continue-on-error: true
+        with: { name: dashboard, path: dashboard-out/, retention-days: 1 }
       - name: Publish dashboard files to the data branch (docs/)
         run: scripts/persist-data.sh dashboard-out:docs data/bnb-lab.sqlite:bnb-lab.sqlite
