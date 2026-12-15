@@ -62,7 +62,7 @@ export async function runScan(ctx: Ctx): Promise<ScanSummary> {
   try { found = await collectBorrowers(ctx, markets.map((m) => m.vToken), head); }
   catch (e: any) { discoveryError = String(e?.message ?? e); logError(ctx, 'scanner', discoveryError); }
   const toCheck = db.accountsToCheck(cfg.scan.maxAccountsPerRun);
-  db.setEngine('scanner', discoveryError ? 'error' : 'ok', discoveryError ?? `${toCheck.length} accounts queued, ${found.found} new addresses`);
+  db.setEngine('scanner', discoveryError ? 'error' : 'ok', discoveryError ?? `${toCheck.length} accounts queued; history backfill ${found.backfillPct === null ? 'disabled' : found.backfillPct + '%'}`);
   const flashProviders = await loadFlashProviders(ctx, head);
   const sim = cfg.simulation;
 
@@ -81,7 +81,7 @@ export async function runScan(ctx: Ctx): Promise<ScanSummary> {
         snap.positions.filter((p) => p.borrowBalance > 0n && p.price).map((p) => ({ vtoken: p.vToken, borrowBalance: p.borrowBalance, valueUsd: usdValue(p.borrowBalance, p.price!) })));
       const onChainLiquidatable = snap.onChain.shortfall > 0n;
       const mismatch = !ev.incomplete && ev.liquidatable !== onChainLiquidatable;
-      const status = ev.incomplete ? 'incomplete' : onChainLiquidatable ? 'liquidatable' : ev.healthFactor !== null && ev.healthFactor < watchHf ? 'watch' : 'healthy';
+      const status = ev.incomplete ? 'incomplete' : onChainLiquidatable ? 'liquidatable' : ev.debtUsd === 0n ? 'nodebt' : ev.healthFactor !== null && ev.healthFactor < watchHf ? 'watch' : 'healthy';
       db.markAccountChecked(account, head, status);
       if (!onChainLiquidatable && !ev.liquidatable) return;
       liquidatable++;

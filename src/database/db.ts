@@ -53,8 +53,19 @@ export class Db {
     tx([...new Set([...addresses].map((a) => a.toLowerCase()))]);
     return n;
   }
-  accountsToCheck(limit: number): string[] {
-    return (this.raw.prepare('SELECT address FROM accounts ORDER BY COALESCE(last_checked_at,0) ASC, last_seen_block DESC LIMIT ?').all(limit) as { address: string }[]).map((r) => r.address);
+  /** Priority scheduling: risky accounts first, never-checked next, then due healthy accounts; no-debt accounts rarely. */
+  accountsToCheck(limit: number, nowSec = Math.floor(Date.now() / 1000)): string[] {
+    const rows = this.raw.prepare(`
+      SELECT address FROM accounts
+      WHERE last_checked_at IS NULL
+         OR last_status IN ('liquidatable','watch')
+         OR (last_status IN ('incomplete','error') AND last_checked_at < @now - 600)
+         OR (last_status = 'healthy' AND last_checked_at < @now - 1800)
+         OR (last_status = 'nodebt' AND last_checked_at < @now - 86400)
+      ORDER BY CASE WHEN last_status IN ('liquidatable','watch') THEN 0 WHEN last_checked_at IS NULL THEN 1 ELSE 2 END,
+               COALESCE(last_checked_at,0) ASC
+      LIMIT @limit`).all({ now: nowSec, limit }) as { address: string }[];
+    return rows.map((r) => r.address);
   }
   markAccountChecked(address: string, block: number, status: string): void {
     this.raw.prepare('UPDATE accounts SET last_checked_block=?, last_checked_at=?, last_status=? WHERE address=?').run(block, Math.floor(Date.now() / 1000), status, address.toLowerCase());

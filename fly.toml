@@ -8,6 +8,7 @@ primary_region = "fra"
   PORT = "8080"
   SCAN_INTERVAL_SEC = "120"
   MAX_ACCOUNTS_PER_RUN = "100"
+  BACKFILL_BLOCKS_PER_RUN = "1000000"
 
 [[mounts]]
   source = "bnb_data"
