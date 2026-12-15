@@ -15,7 +15,16 @@ h1{font-size:1.2rem;margin:4px 0}h2{font-size:1rem;margin:18px 0 8px}
 .wrap{overflow-x:auto;background:var(--card);border-radius:10px}table{border-collapse:collapse;width:100%;font-size:.78rem;direction:ltr}
 th,td{padding:6px 8px;border-bottom:1px solid #2a3452;white-space:nowrap;text-align:start}th{cursor:pointer;color:var(--mut)}
 .low{color:var(--ok)}.medium{color:var(--warn)}.high,.critical{color:var(--bad)}.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-inline-end:6px}
-.ok{background:var(--ok)}.degraded{background:var(--warn)}.error{background:var(--bad)}.idle{background:var(--mut)}
+.ok{background:var(--ok)}
+tbody tr[data-i]{cursor:pointer}tbody tr[data-i]:active{background:#2a3452}
+#modal{display:none;position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:10;overflow-y:auto;padding:10px}
+#modal .box{background:var(--card);border-radius:12px;padding:14px;max-width:640px;margin:0 auto}
+#modal h3{margin:0 0 8px;font-size:1rem}#modal h4{margin:14px 0 4px;font-size:.85rem;color:var(--ac)}
+.kv{display:flex;justify-content:space-between;gap:10px;padding:4px 0;border-bottom:1px solid #2a3452;font-size:.8rem}
+.kv span:last-child{direction:ltr;text-align:end;word-break:break-all}
+.addr{direction:ltr;word-break:break-all;font-family:monospace;font-size:.78rem;background:var(--bg);padding:6px;border-radius:6px}
+button.b{background:var(--ac);color:#000;border:0;border-radius:8px;padding:6px 10px;margin:4px 4px 0 0;font-size:.8rem}a{color:var(--ac)}
+ul{margin:4px 0;padding-inline-start:18px;font-size:.8rem}.degraded{background:var(--warn)}.error{background:var(--bad)}.idle{background:var(--mut)}
 </style></head><body>
 <h1>BNB Liquidation Lab</h1>
 <div class="banner" id="banner">در حال بارگذاری…</div>
@@ -24,6 +33,7 @@ th,td{padding:6px 8px;border-bottom:1px solid #2a3452;white-space:nowrap;text-al
 <h2>فرصت‌های شناسایی‌شده</h2>
 <div class="tools"><input id="q" placeholder="جست‌وجو (آدرس/دارایی)"><select id="risk"><option value="">همه سطوح ریسک</option><option>low</option><option>medium</option><option>high</option><option>critical</option></select></div>
 <div class="wrap"><table id="tbl"><thead></thead><tbody></tbody></table></div>
+<div id="modal"><div class="box" id="mbox"></div></div>
 <h2>تاریخچه شبیه‌سازی</h2><div class="wrap"><table id="hist"><thead></thead><tbody></tbody></table></div>
 <h2>هشدارها و خطاها</h2><div class="wrap"><table id="logs"><thead></thead><tbody></tbody></table></div>
 <script>
@@ -32,6 +42,35 @@ const usd=(s,d=2)=>{if(s==null)return 'نامشخص';let v=BigInt(s),n=v<0n;if(n
 const hf=s=>s==null?'—':(Number(BigInt(s)/10n**14n)/1e4).toFixed(4);
 const esc=t=>String(t??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const dt=t=>t?new Date(t*1000).toLocaleString():'—';
+
+const COMPTROLLER='0xfD36E2c2a6789Db23113685031d7F16329158384';
+const kv=(k,v)=>`<div class="kv"><span>${k}</span><span>${v}</span></div>`;
+const bs=(a)=>`https://bscscan.com/address/${a}`;
+function mk(v){return (D.markets||[]).find(m=>m.vtoken===v)||{}}
+function openDetail(r){
+ const sim=r.sim||{},p=sim.profit||{},f=sim.flash||{},rk=sim.risk||{};
+ const cm=mk(r.collateral_vtoken),dm=mk(r.debt_vtoken);
+ const U=x=>x==null?'نامشخص':usd(x,4);
+ let h=`<h3>جزئیات فرصت</h3><div class="addr" id="adr">${esc(r.account)}</div>
+ <button class="b" id="cp">کپی آدرس</button> <a href="${bs(r.account)}" target="_blank" rel="noopener">BscScan حساب</a>
+ <h4>اعتبارسنجی مستقل (مقایسه با زنجیره)</h4>
+ <ul><li>در BscScan صفحه‌ی <a href="${bs(COMPTROLLER)}#readProxyContract" target="_blank" rel="noopener">Comptroller ← Read as Proxy</a> تابع <b>getAccountLiquidity</b> را با آدرس بالا اجرا کنید: اگر خروجی سوم (shortfall) بزرگ‌تر از صفر باشد، حساب واقعاً تصفیه‌پذیر است.</li>
+ <li>در app.venus.io آدرس را در بخش حساب/جست‌وجو وارد کنید و بدهی و وثیقه را با اعداد زیر مقایسه کنید.</li>
+ <li>اعداد این صفحه مربوط به بلاک ${esc(r.block)} هستند و ممکن است تا الان تغییر کرده باشند.</li></ul>
+ <h4>موقعیت</h4>`+kv('سلامت (Health Factor)',hf(r.health_factor))+kv('ارزش وثیقه',usd(r.collateral_usd))+kv('مقدار بدهی',usd(r.debt_usd))
+ +kv('دارایی وثیقه',esc(r.collateral_symbol)+(cm.underlying?` <a href="${bs(cm.underlying)}" target="_blank" rel="noopener">قرارداد</a>`:''))
+ +kv('دارایی بدهی',esc(r.debt_symbol)+(dm.underlying?` <a href="${bs(dm.underlying)}" target="_blank" rel="noopener">قرارداد</a>`:''))
+ +`<h4>تصفیه‌ی فرضی</h4>`+kv('بازپرداخت بدهی (طبق Close Factor)',U(r.repay_usd))+kv('وثیقه‌ی دریافتی توسط تصفیه‌کننده',U(r.seize_usd))+kv('سود ناخالص',U(r.gross_profit_usd))
+ +`<h4>هزینه‌ها و سود خالص</h4>`+kv('کارمزد Flash Loan',U(p.flashFeeUsd))+kv('کارمزد swap',U(p.swapFeeUsd))+kv('لغزش قیمت',U(p.slippageUsd))+kv('گس',U(p.gasUsd))+kv('جمع هزینه',U(p.totalCostUsd))+kv('سود خالص',U(p.netProfitUsd))+kv('حاشیه (bps از بدهی)',p.marginBps==null?'نامشخص':esc(p.marginBps))
+ +`<h4>Flash Loan</h4>`+kv('امکان‌سنجی',f.feasible===true?'بله ('+esc(f.provider)+')':f.feasible===false?'خیر':'نامشخص')+kv('کارمزد (bps)',esc(f.feeBps)+(f.feeAssumed?' (فرضی)':''));
+ const lst=(a)=>a&&a.length?'<ul>'+a.map(x=>`<li>${esc(x)}</li>`).join('')+'</ul>':'<ul><li>—</li></ul>';
+ h+=`<h4>ریسک: <span class="${esc(r.risk_level)}">${esc(r.risk_level)}</span></h4>`+lst(rk.reasons||JSON.parse(r.risk_reasons||'[]'))+`<h4>فرض‌های محاسبه</h4>`+lst(sim.assumptions||p.assumptions)
+ +`<button class="b" id="cl">بستن</button>`;
+ $('#mbox').innerHTML=h;$('#modal').style.display='block';
+ $('#cl').onclick=()=>{$('#modal').style.display='none'};
+ $('#cp').onclick=()=>{navigator.clipboard&&navigator.clipboard.writeText(r.account).then(()=>{$('#cp').textContent='کپی شد'}).catch(()=>{})};
+}
+$('#modal').onclick=(e)=>{if(e.target.id==='modal')$('#modal').style.display='none'};
 let D,sortKey='net_profit_usd',asc=false;
 const COLS=[['account','حساب'],['collateral_symbol','وثیقه'],['debt_symbol','بدهی'],['collateral_usd','ارزش وثیقه'],['debt_usd','مقدار بدهی'],['health_factor','سلامت'],['repay_usd','قابل تصفیه'],['gross_profit_usd','پاداش (ناخالص)'],['est_cost_usd','هزینه تخمینی'],['net_profit_usd','سود خالص'],['risk_level','ریسک'],['checked_at','آخرین بررسی']];
 function cell(k,v,row){switch(k){case 'account':return `<span title="${esc(v)}">${esc(v.slice(0,6)+'…'+v.slice(-4))}</span>`;case 'collateral_usd':case 'debt_usd':case 'repay_usd':case 'gross_profit_usd':case 'est_cost_usd':case 'net_profit_usd':return usd(v);case 'health_factor':return hf(v);case 'risk_level':return `<span class="${esc(v)}" title="${esc((JSON.parse(row.risk_reasons||'[]')).join(' | '))}">${esc(v)}</span>`;case 'checked_at':return dt(v);default:return esc(v)}}
@@ -39,7 +78,8 @@ function cmp(a,b){const x=a[sortKey],y=b[sortKey];if(x==null&&y==null)return 0;i
 function renderTable(){const q=$('#q').value.toLowerCase(),rk=$('#risk').value;
  const rows=D.candidates.filter(r=>(!rk||r.risk_level===rk)&&(!q||(r.account+r.collateral_symbol+r.debt_symbol).toLowerCase().includes(q))).sort(cmp);
  $('#tbl thead').innerHTML='<tr>'+COLS.map(c=>`<th data-k="${c[0]}">${c[1]}</th>`).join('')+'</tr>';
- $('#tbl tbody').innerHTML=rows.length?rows.map(r=>'<tr>'+COLS.map(c=>`<td>${cell(c[0],r[c[0]],r)}</td>`).join('')+'</tr>').join(''):`<tr><td colspan="${COLS.length}">هیچ فرصتی در آخرین اسکن شناسایی نشده است.</td></tr>`;
+ window._rows=rows;$('#tbl tbody').innerHTML=rows.length?rows.map((r,i)=>`<tr data-i="${i}">`+COLS.map(c=>`<td>${cell(c[0],r[c[0]],r)}</td>`).join('')+'</tr>').join(''):`<tr><td colspan="${COLS.length}">هیچ فرصتی در آخرین اسکن شناسایی نشده است.</td></tr>`;
+ document.querySelectorAll('#tbl tbody tr[data-i]').forEach(tr=>tr.onclick=()=>openDetail(window._rows[tr.dataset.i]));
  document.querySelectorAll('#tbl th').forEach(th=>th.onclick=()=>{const k=th.dataset.k;asc=sortKey===k?!asc:false;sortKey=k;renderTable()})}
 function load(){fetch('data.json',{cache:'no-store'}).then(r=>r.json()).then(d=>{D=d;
  $('#banner').textContent='حالت: '+d.mode+' — آخرین به‌روزرسانی گزارش: '+dt(d.generatedAt)+'. سود نمایش‌داده‌شده «شبیه‌سازی» با فرض‌های اعلام‌شده است و هیچ تضمینی ندارد.';
