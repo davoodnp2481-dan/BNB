@@ -7,6 +7,14 @@ const BORROW_TOPIC = iface.getEvent('Borrow')!.topicHash;
 const coder = AbiCoder.defaultAbiCoder();
 let chunkLimit = 20000; // lowered automatically when the RPC rejects a range
 
+export class LogsUnsupportedError extends Error {
+  constructor(detail: string) {
+    super(detail.includes('eth_getLogs rejected') ? detail
+      : `eth_getLogs rejected by the RPC node (${detail}). The free public BSC endpoint blocks log queries: set the BSC_RPC_URL secret to a provider URL that supports eth_getLogs (Alchemy, QuickNode, NodeReal, Ankr...).`);
+    this.name = 'LogsUnsupportedError';
+  }
+}
+
 export interface BorrowerScanResult { found: number; scannedTo: number; backfillPct: number | null }
 
 /** Scans Borrow logs in [from, to] with adaptive chunk size. Saves progress through onProgress after each chunk. */
@@ -24,7 +32,7 @@ async function scanRange(ctx: Ctx, vTokens: string[], from: number, to: number, 
       chunk = Math.min(chunk * 2, chunkLimit);
     } catch (e: any) {
       if (chunk > 200) { chunk = Math.floor(chunk / 2); chunkLimit = chunk; logWarn(ctx, 'scanner', `getLogs failed, chunk reduced to ${chunk}: ${e?.shortMessage ?? e?.message}`); continue; }
-      throw e;
+      throw new LogsUnsupportedError(String(e?.shortMessage ?? e?.message ?? e));
     }
   }
   return { found, scannedTo };

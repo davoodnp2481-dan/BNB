@@ -8,7 +8,7 @@ import { calculateProfit } from '../simulator/profit';
 import { simulateFlashLoan, type FlashProvider } from '../simulator/flashloan';
 import { analyzeRisk } from '../risk/risk';
 import type { MarketMeta } from '../types';
-import { collectBorrowers, LogsUnsupportedError } from './borrowers';
+import { collectBorrowers, LogsUnsupportedError, type BorrowerScanResult } from './borrowers';
 import { type Ctx, logError, logInfo, logWarn } from './context';
 import { loadMarkets } from './markets';
 import { fetchAccount } from './positions';
@@ -58,7 +58,7 @@ export async function runScan(ctx: Ctx): Promise<ScanSummary> {
   const gasPriceWei: bigint | null = fee.gasPrice ?? null;
 
   // ---- account scanner
-  let found = { found: 0, scannedTo: head }; let discoveryError: string | null = null;
+  let found: BorrowerScanResult = { found: 0, scannedTo: head, backfillPct: null }; let discoveryError: string | null = null;
   try { found = await collectBorrowers(ctx, markets.map((m) => m.vToken), head); }
   catch (e: any) { discoveryError = String(e?.message ?? e); logError(ctx, 'scanner', discoveryError); }
   const toCheck = db.accountsToCheck(cfg.scan.maxAccountsPerRun);
