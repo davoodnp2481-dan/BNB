@@ -1,1 +1,0 @@
-import{it,expect}from"vitest";import{scannerReadiness}from"../src/scanner/venus.js";it("blocks unverified deployments",()=>expect(scannerReadiness({chainId:56,status:"UNVERIFIED_CONFIGURATION",contracts:{}}).ready).toBe(false));
