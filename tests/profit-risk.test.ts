@@ -18,6 +18,14 @@ describe('profit calculation', () => {
     expect(r.netProfitUsd).toBe(80n * E18 - r.totalCostUsd!);
     expect(r.marginBps).toBe(((r.netProfitUsd as bigint) * 10_000n) / (1000n * E18));
   });
+  it('Venus Liquidator treasury share is a cost; unknown share -> unknown profit', () => {
+    const noT = calculateProfit(base);
+    const withT = calculateProfit({ ...base, treasuryShareUsd: 50n * E18 });
+    expect(withT.treasuryShareUsd).toBe(50n * E18);
+    expect(withT.netProfitUsd).toBe(noT.netProfitUsd! - 50n * E18);
+    const unk = calculateProfit({ ...base, treasuryShareUsd: null });
+    expect(unk.status).toBe('unknown'); expect(unk.missing).toContain('treasuryShare');
+  });
   it('same-asset liquidation has no swap fee or slippage', () => {
     const r = calculateProfit({ ...base, sameAsset: true, swapFeeBps: null, slippageBps: null });
     expect(r.status).toBe('computed'); expect(r.swapFeeUsd).toBe(0n);

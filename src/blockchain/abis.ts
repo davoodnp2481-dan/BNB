@@ -1,5 +1,6 @@
 export const COMPTROLLER_ABI = [
   'function getAllMarkets() view returns (address[])',
+  'function liquidatorContract() view returns (address)',
   'function oracle() view returns (address)',
   'function closeFactorMantissa() view returns (uint256)',
   'function liquidationIncentiveMantissa() view returns (uint256)',
@@ -9,6 +10,7 @@ export const COMPTROLLER_ABI = [
   'function markets(address vToken) view returns (bool isListed, uint256 collateralFactorMantissa, bool isVenus, uint256 liquidationThresholdMantissa)',
   'function liquidateCalculateSeizeTokens(address vTokenBorrowed, address vTokenCollateral, uint256 actualRepayAmount) view returns (uint256 err, uint256 seizeTokens)',
 ];
+export const LIQUIDATOR_ABI = ['function treasuryPercentMantissa() view returns (uint256)'];
 export const VTOKEN_ABI = [
   'function symbol() view returns (string)',
   'function underlying() view returns (address)',

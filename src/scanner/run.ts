@@ -1,5 +1,5 @@
 import { Contract, Network } from 'ethers';
-import { COMPTROLLER_ABI, ERC20_ABI } from '../blockchain/abis';
+import { COMPTROLLER_ABI, ERC20_ABI, LIQUIDATOR_ABI } from '../blockchain/abis';
 import { mapLimit } from '../blockchain/rpc';
 import { applyMantissa, capRepayBySeizable, computeMaxRepay, evaluateAccount, formatUsd, liquidatorSeizeTokens, usdValue, vTokensToUnderlying } from '../analyzer/math';
 import { validatePrice } from '../oracle/validate';
@@ -52,6 +52,14 @@ export async function runScan(ctx: Ctx): Promise<ScanSummary> {
   db.setEngine('scanner', discoveryError ? 'error' : 'ok', discoveryError ?? `${toCheck.length} accounts queued; history backfill ${found.backfillPct === null ? 'disabled' : found.backfillPct + '%'}`);
   // state reads below use a FRESH block: the log scan/backfill can take a while, so prices must not look stale and old state may be pruned
   head = await rpc.call(() => rpc.provider.getBlockNumber());
+  // Venus requires liquidations to go through its Liquidator contract, which sends part of the seized collateral to the protocol treasury.
+  let treasuryPercent: bigint | null = null;
+  try {
+    const liquidatorAddr: string = await rpc.call(() => comptroller.liquidatorContract({ blockTag: head }));
+    const lc = new Contract(liquidatorAddr, LIQUIDATOR_ABI, rpc.provider);
+    treasuryPercent = BigInt(await rpc.call(() => lc.treasuryPercentMantissa({ blockTag: head })));
+    logInfo(ctx, 'venus', `Liquidator ${liquidatorAddr}, treasury percent ${treasuryPercent}`);
+  } catch (e: any) { logWarn(ctx, 'venus', `cannot read Liquidator treasury percent (profit will be unknown): ${e?.shortMessage ?? e?.message}`); }
   const closeFactor = BigInt(await rpc.call(() => comptroller.closeFactorMantissa({ blockTag: head })));
   db.setEngine('venus', 'ok', `${markets.length} markets, closeFactor ${closeFactor}`);
   logInfo(ctx, 'venus', `${markets.length} listed markets`);
@@ -119,11 +127,13 @@ export async function runScan(ctx: Ctx): Promise<ScanSummary> {
       const assumptions = [`gas units assumed ${sim.assumedGasUnits}`];
       if (flash.feeAssumed) assumptions.push(`flash-loan fee assumed ${flash.feeBps} bps`);
       if (!sameAsset) assumptions.push(`swap fee assumed ${sim.assumedSwapFeeBps} bps`, `slippage assumed ${sim.assumedSlippageBps} bps`);
+      if (treasuryPercent !== null) assumptions.push(`Liquidator treasury share modeled as ${treasuryPercent / 10n ** 14n} bps of the repaid value (formula to be confirmed against a real liquidation)`);
       if (cm.protocolSeizeShare === null) assumptions.push('protocol seize share unreadable: seized amount NOT reduced by it (profit may be overstated)');
       const profit = calculateProfit({
         repayValueUsd: repayUsd, seizeValueUsd: seizeUsd, sameAsset,
         flashFeeBps: flash.feeBps, swapFeeBps: sim.assumedSwapFeeBps, slippageBps: sim.assumedSlippageBps,
         gasUnits: sim.assumedGasUnits, gasPriceWei, nativePriceUsd: bnbPrice, assumptions,
+        treasuryShareUsd: treasuryPercent === null ? null : applyMantissa(repayUsd, treasuryPercent),
       });
       const pv = validatePrice(priceRecs.get(debt.vToken.toLowerCase()), nowSec(), sim.maxPriceAgeSec);
       const pv2 = validatePrice(priceRecs.get(coll.vToken.toLowerCase()), nowSec(), sim.maxPriceAgeSec);
