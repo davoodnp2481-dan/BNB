@@ -25,8 +25,9 @@ jobs:
         run: |
           APP=$(grep '^app' fly.toml | cut -d'"' -f2)
           echo "APP=$APP" >> "$GITHUB_ENV"
-          flyctl apps list | grep -q "^$APP " || flyctl apps create "$APP"
-          flyctl volumes list -a "$APP" | grep -q bnb_data || flyctl volumes create bnb_data --region fra --size 1 -a "$APP" -y
+          if flyctl status -a "$APP" >/dev/null 2>&1; then echo "app $APP exists"; else flyctl apps create "$APP"; fi
+          VOLS=$(flyctl volumes list -a "$APP" --json 2>/dev/null || echo "[]")
+          echo "$VOLS" | grep -q bnb_data && echo "volume exists" || flyctl volumes create bnb_data --region fra --size 1 -a "$APP" -y
       - name: Set RPC secret on Fly (never stored in the repo)
         run: flyctl secrets set BSC_RPC_URL="$BSC_RPC_URL" -a "$APP" --stage
       - name: Deploy
