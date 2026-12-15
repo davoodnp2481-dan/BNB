@@ -8,6 +8,7 @@ import { calculateProfit } from '../simulator/profit';
 import { simulateFlashLoan, type FlashProvider } from '../simulator/flashloan';
 import { analyzeRisk } from '../risk/risk';
 import { verifyShortfall } from '../analyzer/verify';
+import { interpretShadow, type ShadowResult } from '../simulator/shadow';
 import type { MarketMeta } from '../types';
 import { collectBorrowers, LogsUnsupportedError, type BorrowerScanResult } from './borrowers';
 import { type Ctx, logError, logInfo, logWarn } from './context';
@@ -53,10 +54,10 @@ export async function runScan(ctx: Ctx): Promise<ScanSummary> {
   // state reads below use a FRESH block: the log scan/backfill can take a while, so prices must not look stale and old state may be pruned
   head = await rpc.call(() => rpc.provider.getBlockNumber());
   // Venus requires liquidations to go through its Liquidator contract, which sends part of the seized collateral to the protocol treasury.
-  let treasuryPercent: bigint | null = null;
+  let treasuryPercent: bigint | null = null; let liquidatorAddr: string | null = null;
   try {
-    const liquidatorAddr: string = await rpc.call(() => comptroller.liquidatorContract({ blockTag: head }));
-    const lc = new Contract(liquidatorAddr, LIQUIDATOR_ABI, rpc.provider);
+    liquidatorAddr = await rpc.call(() => comptroller.liquidatorContract({ blockTag: head }));
+    const lc = new Contract(liquidatorAddr as string, LIQUIDATOR_ABI, rpc.provider);
     treasuryPercent = BigInt(await rpc.call(() => lc.treasuryPercentMantissa({ blockTag: head })));
     logInfo(ctx, 'venus', `Liquidator ${liquidatorAddr}, treasury percent ${treasuryPercent}`);
   } catch (e: any) { logWarn(ctx, 'venus', `cannot read Liquidator treasury percent (profit will be unknown): ${e?.shortMessage ?? e?.message}`); }
@@ -135,11 +136,21 @@ export async function runScan(ctx: Ctx): Promise<ScanSummary> {
         gasUnits: sim.assumedGasUnits, gasPriceWei, nativePriceUsd: bnbPrice, assumptions,
         treasuryShareUsd: treasuryPercent === null ? null : applyMantissa(repayUsd, treasuryPercent),
       });
+      // ---- shadow mode: ask the protocol itself (eth_call, no transaction, no key) whether this liquidation is allowed right now
+      let shadow: ShadowResult = { status: 'skipped', code: null, liquidator: liquidatorAddr, block: head, detail: dust ? 'dust position' : 'Liquidator address unknown' };
+      if (!dust && liquidatorAddr) {
+        try {
+          const code = BigInt(await rpc.call(() => comptroller.liquidateBorrowAllowed.staticCall(debt.vToken, coll.vToken, liquidatorAddr, account, repay, { blockTag: head })));
+          shadow = { status: interpretShadow(code), code: code.toString(), liquidator: liquidatorAddr, block: head };
+        } catch (e: any) {
+          shadow = { status: 'error', code: null, liquidator: liquidatorAddr, block: head, detail: String(e?.shortMessage ?? e?.message ?? e).slice(0, 200) };
+        }
+      }
       const pv = validatePrice(priceRecs.get(debt.vToken.toLowerCase()), nowSec(), sim.maxPriceAgeSec);
       const pv2 = validatePrice(priceRecs.get(coll.vToken.toLowerCase()), nowSec(), sim.maxPriceAgeSec);
       const risk = analyzeRisk({
         incomplete: ev.incomplete, priceOk: pv.ok && pv2.ok, priceReason: pv.reason ?? pv2.reason, onChainMismatch: mismatch || verification.status === 'mismatch',
-        repayCapped: repay < debt.borrowBalance, seizeCapped: capped.capped, profit, flash, minMarginBps: sim.minMarginBps, usedAssumptions: assumptions.length > 0, dust,
+        repayCapped: repay < debt.borrowBalance, seizeCapped: capped.capped, profit, flash, minMarginBps: sim.minMarginBps, usedAssumptions: assumptions.length > 0, dust, shadow: shadow.status,
       });
       candidates++; gross += profit.grossProfitUsd; if (profit.totalCostUsd !== null) cost += profit.totalCostUsd; if (profit.netProfitUsd !== null) net_ += profit.netProfitUsd;
       db.upsertCandidate({
@@ -149,7 +160,7 @@ export async function runScan(ctx: Ctx): Promise<ScanSummary> {
         gross_profit_usd: profit.grossProfitUsd.toString(), est_cost_usd: profit.totalCostUsd?.toString() ?? null, net_profit_usd: profit.netProfitUsd?.toString() ?? null,
         risk_level: risk.level, risk_reasons: JSON.stringify(risk.reasons), status: 'active', block: head, checked_at: nowSec(),
       });
-      db.insertSimulation(runId, account, profit.status, { profit, flash, risk, assumptions, verification, liquidationIncentiveNote: 'seize amount from Comptroller.liquidateCalculateSeizeTokens' });
+      db.insertSimulation(runId, account, profit.status, { profit, flash, risk, assumptions, verification, shadow, liquidationIncentiveNote: 'seize amount from Comptroller.liquidateCalculateSeizeTokens' });
     } catch (e: any) {
       logError(ctx, 'scanner', `${account}: ${e?.shortMessage ?? e?.message ?? e}`);
     }

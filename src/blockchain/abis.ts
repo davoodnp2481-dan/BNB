@@ -6,6 +6,8 @@ export const COMPTROLLER_ABI = [
   'function liquidationIncentiveMantissa() view returns (uint256)',
   'function getAccountLiquidity(address account) view returns (uint256 err, uint256 liquidity, uint256 shortfall)',
   'function getAssetsIn(address account) view returns (address[])',
+  // declared non-view on purpose: always invoked with staticCall (eth_call), works for view and non-view implementations
+  'function liquidateBorrowAllowed(address vTokenBorrowed, address vTokenCollateral, address liquidator, address borrower, uint256 repayAmount) returns (uint256)',
   // Only the first 4 return values are declared; newer Diamond Comptroller versions return more and ethers ignores the rest.
   'function markets(address vToken) view returns (bool isListed, uint256 collateralFactorMantissa, bool isVenus, uint256 liquidationThresholdMantissa)',
   'function liquidateCalculateSeizeTokens(address vTokenBorrowed, address vTokenCollateral, uint256 actualRepayAmount) view returns (uint256 err, uint256 seizeTokens)',
